@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 2 (I Know A Guy — before/after photo uploads via Emergent Object Storage). Backend regression + new coverage: 39/39 pytest tests PASSED. Added 11 new tests exercising POST /api/jobs/{id}/photos and GET /api/files/{path}. Verified: (a) unauthenticated upload -> 401, (b) client cannot upload -> 403, (c) invalid phase -> 400, (d) upload on unassigned job -> 403 (assigned-contractor check runs first), (e) before/after uploads append to separate arrays without cross-contaminating, (f) storage path convention `i-know-a-guy/uploads/{user_id}/{uuid}.png` respected, (g) job GET returns before_photos/after_photos populated, (h) GET /api/files/{path} without token -> 401, (i) works with `?token=` query param, (j) works with `Authorization: Bearer` header, (k) response media_type starts with image/ and body bytes match the uploaded PNG exactly (round-trip through Emergent Object Storage). Full core flow regression (register client + contractor, post job with bid_days, bid, accept, 10% fee split $450 -> $45/$405, pay, dashboards, logout) still 100%. No changes to production code — only test file extended.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py now ~680 lines — approaching the 700-line threshold. Consider splitting into modules (auth.py, jobs.py, bids.py, payments.py, storage.py, photos.py) before adding more features.",
+    "put_object / get_object use blocking `requests` inside FastAPI; already wrapped via run_in_threadpool at call sites — good. Consider migrating to httpx.AsyncClient for consistency.",
+    "GET /api/files/{path} accepts `?token=` as a query parameter — this is convenient for <Image src=...> tags but means tokens can end up in server access logs / browser history. Consider a short-lived signed URL scheme for production.",
+    "Photo upload endpoint reads full body into memory before size check (`await file.read()` then length check). For 12MB limit this is fine; if raised, stream the read and short-circuit.",
+    "No delete-photo endpoint yet — once a contractor uploads by mistake there's no way to remove it. Consider adding DELETE /api/jobs/{id}/photos with path payload."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (added 11 photo/file-serve tests + made BASE_URL fall back to EXPO_BACKEND_URL)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated JUnit — 39 passed)"
+  ],
+  "success_rate": {
+    "backend": "100% (39/39)",
+    "frontend": "not tested this iteration (backend-only request)"
+  },
+  "seed_data_creation": "Per-run ephemeral users test_client_<sfx>@example.com and test_pro_<sfx>@example.com. One client-owned job goes through the full flow (bid -> accept -> pay) then receives one before + one after PNG upload into `i-know-a-guy/uploads/<pro_user_id>/<uuid>.png` in Emergent Object Storage.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend pytest at /app/backend/tests/backend_test.py, 39 tests, shared-state module fixture — MUST run serial: `pytest -n 0 backend/tests/backend_test.py`. Pytest.ini forces `-n 2 --dist loadscope` which will break shared state; override with `-n 0`. Photo tests upload a real 1x1 PNG through Emergent Object Storage (round-trip verified). Uploaded object paths are recorded in test state so files served back are compared byte-for-byte. If Emergent Object Storage is unreachable, `test_photo_upload_before_appends` will fail with 5xx — check /var/log/supervisor/backend.err.log for `Storage init failed`. Photo endpoint order-of-checks: phase -> job exists -> assigned-contractor -> status in {assigned,paid,completed} -> file size. Note that uploading on an unassigned job returns 403 (contractor mismatch is checked before status), not 400 as some might expect. GET /api/files/{path:path} accepts token via `?token=` OR `Authorization: Bearer` header.",
+  "rca_of_issue": "N/A — no bugs found. All new photo endpoints and file-serve endpoint work as specified."
+}

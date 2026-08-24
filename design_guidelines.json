@@ -1,0 +1,155 @@
+{
+  "app_name": "ArkWork",
+  "personality": "5 Brutalist Mobile",
+  "personality_one_liner": "A high-contrast, utility-first work-order system built with rigid grids, hard borders, and industrial warning yellow.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#000000",
+    "surfaceSecondary": "#F2F2F2",
+    "onSurfaceSecondary": "#000000",
+    "surfaceTertiary": "#E5E5E5",
+    "onSurfaceTertiary": "#000000",
+    "surfaceInverse": "#000000",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#FACC15",
+    "brandPrimary": "#FACC15",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#EAB308",
+    "onBrandSecondary": "#000000",
+    "brandTertiary": "#FEF08A",
+    "onBrandTertiary": "#000000",
+    "success": "#22C55E",
+    "onSuccess": "#FFFFFF",
+    "warning": "#F59E0B",
+    "onWarning": "#FFFFFF",
+    "error": "#EF4444",
+    "onError": "#FFFFFF",
+    "info": "#737373",
+    "onInfo": "#FFFFFF",
+    "border": "#000000",
+    "borderStrong": "#000000",
+    "divider": "#000000"
+  },
+  "typography": {
+    "displayFontFamily": "SpaceGrotesk-Medium",
+    "textFontFamily": "JetBrainsMono-Regular",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous inner padding but harsh, strict structural alignment. Treat the layout like a printed manifest.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 0,
+    "md": 0,
+    "lg": 0,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "false",
+    "do's": [],
+    "dont's": [
+      "No blur, no translucency. Brutalist uses solid colors and stark contrast."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "none",
+      "android": "none",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "none",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Onboarding",
+      "purpose": "Role selection (Client vs Contractor).",
+      "states": {
+        "loading": "Centered mono counter.",
+        "empty": "N/A",
+        "error": "N/A"
+      },
+      "layout": "Two edge-to-edge touch targets splitting the screen horizontally, divided by a thick 2pt black border. Huge Space Grotesk text ('I NEED WORK DONE' vs 'I WANT TO BID'). Active state flips background to warning yellow."
+    },
+    {
+      "name": "Feed",
+      "purpose": "Browse or post jobs, filtered by county and category.",
+      "states": {
+        "loading": "Stark skeleton blocks with rigid borders.",
+        "empty": "Minimalist toolkit flatlay image with 'NO JOBS IN THIS SECTOR' in mono font.",
+        "error": "Hard red block with 'NETWORK FAILURE'."
+      },
+      "layout": "Sticky top bar with hard-bordered rectangular pills for Arkansas counties (Garland, Pulaski, White, Saline, Woodruff). Job cards have 2pt black borders, oversized titles, and monospaced metadata (Budget, Location). A brutalist 'POST JOB' sticky FAB (square, not round) at bottom right."
+    },
+    {
+      "name": "Job Detail",
+      "purpose": "View job specifics and place/accept bids.",
+      "states": {
+        "loading": "Spinner in a stark square box.",
+        "empty": "N/A",
+        "error": "N/A"
+      },
+      "layout": "Structured like a printed work-order. 'STATUS:', 'LOCATION:', and 'BUDGET:' labels in JetBrains Mono. Bids listed as stacked rows separated by solid black 2pt dividers. Primary action is a full-width, edge-to-edge sticky button at the bottom."
+    },
+    {
+      "name": "Checkout/Payment",
+      "purpose": "Breakdown of the payment including the 10% platform fee.",
+      "states": {
+        "loading": "Processing state with mono text.",
+        "empty": "N/A",
+        "error": "Payment failed hard-stop message."
+      },
+      "layout": "Designed strictly like a paper receipt. Dotted borders for line items. Mono alignment for dollar amounts. Total amount in oversized Space Grotesk, explicitly breaking down '- 10% ArkWork Fee' and '90% Contractor Payout'."
+    }
+  ],
+  "images": {
+    "hero_construction": {
+      "url": "https://images.unsplash.com/photo-1587582423116-ec07293f0395?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNDR8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBjb25zdHJ1Y3Rpb24lMjBjb250cmFjdG9yJTIwd29ya2VyfGVufDB8fHx8MTc4NzU4ODgwOXww&ixlib=rb-4.1.0&q=85",
+      "alt": "construction worker in hard hat on building frame"
+    },
+    "hero_auto": {
+      "url": "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxjYXIlMjBtZWNoYW5pYyUyMGZpeGluZyUyMGF1dG98ZW58MHx8fHwxNzg3NTg4ODA5fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "mechanic working on car engine"
+    },
+    "empty_tools": {
+      "url": "https://images.pexels.com/photos/5484718/pexels-photo-5484718.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Flat lay of essential carpentry tools"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Use Personality 5: Brutalist Mobile LIGHT. Ensure everything has strict 2pt borders and uses hard stark contrast.",
+    "Typography MUST be SpaceGrotesk (Medium max) for Display and JetBrainsMono (Regular max) for all data, metadata, and buttons. Do not use weights above 500.",
+    "Skip glassmorphism entirely. Use solid colors (surfaceInverse or brandPrimary) for sticky headers and elevated elements.",
+    "For the Feed screen, the county filter (Garland, Pulaski, White, Saline, Woodruff) must be rendered as sharp-edged, hard-bordered pills (radius 0).",
+    "Job cards and the Checkout screen should emulate physical manifests or receipts: use rigid alignment, monospaced numeric values, and thick borders or dotted dividers for line items.",
+    "Never use blue, purple, indigo, or orange. Use the Warning Yellow (#FACC15) and Hard Black (#000000) for all accents and actions.",
+    "Wire haptics heavily into every physical-feeling action (bidding, selecting a role, expanding details) but DO NOT add artificial transition delays.",
+    "The 10% fee and 90% payout logic must be visually explicit on the checkout screen, styled like a receipt calculation.",
+    "Images overlaid with text must use the top-to-bottom gradient scrim rule outlined in the guidelines."
+  ],
+  "haptics": {
+    "button_press": "impactLight",
+    "role_select": "impactMedium",
+    "place_bid": "impactHeavy",
+    "tab_switch": "selection"
+  }
+}
