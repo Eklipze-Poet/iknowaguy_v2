@@ -15,20 +15,24 @@ const SECTIONS = [
     b: "I Know A Guy is only a listing platform that connects clients with independent contractors. Contractors are NOT employees, agents, or partners of I Know A Guy.",
   },
   {
-    t: "NO LIABILITY",
-    b: "I Know A Guy is not responsible for the quality, safety, legality, or outcome of any work. All agreements are strictly between the client and the contractor. You use the app and hire at your own risk.",
+    t: "NOT RESPONSIBLE FOR PROBLEMS",
+    b: "I Know A Guy is NOT responsible for any problems, disputes, damages, injuries, delays, poor workmanship, no-shows, theft, or losses that happen between a client and a contractor. Any agreement is strictly between the two of you, and you hire and work at your own risk.",
+  },
+  {
+    t: "DISPUTES BETWEEN USERS",
+    b: "If a problem arises, you must resolve it directly with the other party. I Know A Guy does not mediate, arbitrate, guarantee, refund, or take sides in any dispute, and is not liable for the actions or conduct of any user.",
   },
   {
     t: "YOUR RESPONSIBILITY",
-    b: "Verify licenses, insurance, and references before hiring. Inspect completed work before confirming. Report any dispute directly to the other party — I Know A Guy does not mediate disputes.",
+    b: "Verify licenses, insurance, and references before hiring. Inspect completed work before confirming. Keep your own records and communicate through the app where possible.",
   },
   {
     t: "PAYMENTS & 10% FEE",
-    b: "I Know A Guy charges a 10% service fee on the accepted bid. The remaining 90% is owed to the contractor. The platform does not guarantee payment, refunds, or payouts.",
+    b: "I Know A Guy charges a 10% service fee after a job is completed. The remaining 90% is paid directly between the client and contractor. The platform does not process, hold, or guarantee that 90%.",
   },
   {
     t: "YOUR RIGHTS",
-    b: "You may decline any bid, cancel before accepting, and rate every completed job honestly. You control your data and may request account deletion at any time.",
+    b: "You may decline any bid, cancel before accepting, rate every completed job honestly, control your data, and request account deletion at any time.",
   },
 ];
 
