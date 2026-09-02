@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { colors, fonts, spacing, type, BORDER } from "@/src/theme";
 import { BrutalButton } from "@/src/components/BrutalButton";
+import { Stars } from "@/src/components/Stars";
 import { useAuth } from "@/src/context/AuthContext";
 import { api } from "@/src/api";
 import { money } from "@/src/constants";
@@ -48,6 +49,12 @@ export default function Profile() {
             <View style={styles.roleBadge}>
               <Text style={styles.roleText}>{user.role?.toUpperCase()}</Text>
             </View>
+            <View style={styles.ratingRow}>
+              <Stars value={user.rating} size={14} />
+              <Text style={styles.ratingText}>
+                {user.rating_count > 0 ? `${user.rating} (${user.rating_count})` : "NO RATINGS YET"}
+              </Text>
+            </View>
           </View>
         </View>
       </View>
@@ -74,7 +81,9 @@ export default function Profile() {
           </Text>
         </View>
 
-        <BrutalButton title="EDIT PROFILE" variant="outline" onPress={() => router.push("/select-role")} testID="edit-profile-button" style={{ marginTop: spacing.lg }} />
+        <BrutalButton title="HOW IT WORKS" variant="primary" onPress={() => router.push("/how-it-works")} testID="how-it-works-button" style={{ marginTop: spacing.lg }} icon={<Ionicons name="help-circle" size={18} color={colors.onSurface} />} />
+        <BrutalButton title="TERMS & YOUR RIGHTS" variant="outline" onPress={() => router.push("/terms?mode=view")} testID="terms-button" style={{ marginTop: spacing.md }} icon={<Ionicons name="document-text" size={18} color={colors.onSurface} />} />
+        <BrutalButton title="EDIT PROFILE" variant="outline" onPress={() => router.push("/select-role")} testID="edit-profile-button" style={{ marginTop: spacing.md }} />
         <BrutalButton title="LOG OUT" variant="dark" onPress={doLogout} testID="logout-button" style={{ marginTop: spacing.md }} />
       </ScrollView>
     </View>
@@ -119,6 +128,8 @@ const styles = StyleSheet.create({
   email: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.onSurfaceInverse },
   roleBadge: { alignSelf: "flex-start", borderWidth: BORDER, borderColor: colors.brand, paddingHorizontal: spacing.sm, paddingVertical: 2, marginTop: spacing.xs },
   roleText: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.brand },
+  ratingRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm, backgroundColor: colors.brand, alignSelf: "flex-start", paddingHorizontal: spacing.sm, paddingVertical: 4, borderWidth: BORDER, borderColor: colors.border },
+  ratingText: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.onSurface },
   body: { padding: spacing.lg, paddingBottom: 120 },
   statRow: { flexDirection: "row", gap: spacing.md },
   stat: { flex: 1, borderWidth: BORDER, borderColor: colors.border, padding: spacing.lg, backgroundColor: colors.brandTertiary },

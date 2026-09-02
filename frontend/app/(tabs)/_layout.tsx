@@ -11,11 +11,13 @@ import { colors, fonts, spacing, type, BORDER } from "@/src/theme";
 const ICONS: Record<string, any> = {
   index: "grid",
   activity: "layers",
+  messages: "chatbubbles",
   profile: "person",
 };
 const LABELS: Record<string, string> = {
   index: "FEED",
   activity: "ACTIVITY",
+  messages: "CHATS",
   profile: "PROFILE",
 };
 
@@ -61,6 +63,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="activity" />
+      <Tabs.Screen name="messages" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );

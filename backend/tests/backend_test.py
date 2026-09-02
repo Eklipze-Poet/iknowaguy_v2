@@ -226,7 +226,7 @@ def test_bidding_closed_after_accept(s, state):
     assert r.status_code == 400
 
 
-# ---------- Payments (10% fee) ----------
+# ---------- Payments (10% fee) — reorder: pay MUST come AFTER complete ----------
 def test_payment_quote(s, state):
     r = s.get(f"{API}/jobs/{state['job_id']}/payment-quote", headers=_client_h(state))
     assert r.status_code == 200
@@ -237,43 +237,14 @@ def test_payment_quote(s, state):
     assert q["platform_fee_pct"] == 10
 
 
-def test_pay_job(s, state):
+def test_pay_before_complete_rejected(s, state):
+    # Status is 'assigned' — paying must be blocked until 'completed'
     r = s.post(f"{API}/jobs/{state['job_id']}/pay", headers=_client_h(state))
-    assert r.status_code == 200, r.text
-    p = r.json()
-    assert p["status"] == "succeeded"
-    assert p["platform_fee_cents"] == 4500
-    assert p["contractor_owed_cents"] == 40500
-    # Job should be paid now
+    assert r.status_code == 400, r.text
+    assert "completed" in r.json()["detail"].lower()
+    # Status must still be 'assigned'
     g = s.get(f"{API}/jobs/{state['job_id']}", headers=_client_h(state))
-    assert g.json()["status"] == "paid"
-
-
-def test_pay_twice_fails(s, state):
-    r = s.post(f"{API}/jobs/{state['job_id']}/pay", headers=_client_h(state))
-    assert r.status_code == 400
-
-
-# ---------- Dashboards ----------
-def test_my_jobs(s, state):
-    r = s.get(f"{API}/my/jobs", headers=_client_h(state))
-    assert r.status_code == 200
-    ids = [j["job_id"] for j in r.json()]
-    assert state["job_id"] in ids
-
-
-def test_my_bids(s, state):
-    r = s.get(f"{API}/my/bids", headers=_pro_h(state))
-    assert r.status_code == 200
-    assert any(b["bid_id"] == state["bid_id"] for b in r.json())
-
-
-def test_my_earnings(s, state):
-    r = s.get(f"{API}/my/earnings", headers=_pro_h(state))
-    assert r.status_code == 200
-    d = r.json()
-    assert d["jobs_paid"] >= 1
-    assert d["total_earned_cents"] >= 40500
+    assert g.json()["status"] == "assigned"
 
 
 # ---------- Before/After photos (Emergent Object Storage) ----------
@@ -372,6 +343,285 @@ def test_file_serve_with_bearer_token(s, state):
               headers=_client_h(state))
     assert r.status_code == 200
     assert r.headers.get("Content-Type", "").startswith("image/")
+
+
+# ---------- Iteration 3: Terms acceptance ----------
+def test_new_user_terms_false(s, state):
+    # freshly-registered client already stored — verify /me exposes terms_accepted=False initially
+    # register a brand new throwaway user to check the default
+    tmp_email = f"test_tmp_{uuid.uuid4().hex[:6]}@example.com"
+    r = s.post(f"{API}/auth/register", json={
+        "email": tmp_email, "password": PASS, "name": "Tmp", "role": "client",
+    })
+    assert r.status_code == 200
+    assert r.json()["user"]["terms_accepted"] is False
+    tok = r.json()["session_token"]
+    me = s.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me.status_code == 200
+    assert me.json()["terms_accepted"] is False
+    state["tmp_tok"] = tok
+
+
+def test_accept_terms(s, state):
+    r = s.post(f"{API}/auth/accept-terms",
+               headers={"Authorization": f"Bearer {state['tmp_tok']}"})
+    assert r.status_code == 200, r.text
+    assert r.json()["terms_accepted"] is True
+    me = s.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {state['tmp_tok']}"})
+    assert me.json()["terms_accepted"] is True
+
+
+# ---------- Completion gate (photo-proof) ----------
+def test_complete_forbidden_for_contractor(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/complete", headers=_pro_h(state))
+    assert r.status_code == 403
+
+
+def test_complete_requires_assigned_status(s, state):
+    # short_job_id is still 'open' (no bid accepted) -> 400
+    r = s.post(f"{API}/jobs/{state['short_job_id']}/complete", headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_complete_missing_after_photo(s, state):
+    # Second full flow that stops after 'accept' — no after photo yet — complete must 400
+    r = s.post(f"{API}/jobs", json={
+        "title": "TEST_no_after", "description": "z", "category": "Home",
+        "county": "Garland", "budget": 300, "bid_days": 7,
+    }, headers=_client_h(state))
+    assert r.status_code == 200
+    jid = r.json()["job_id"]
+    b = s.post(f"{API}/jobs/{jid}/bids", json={"amount": 200, "eta_days": 2},
+               headers=_pro_h(state))
+    assert b.status_code == 200
+    bid_id = b.json()["bid_id"]
+    s.post(f"{API}/bids/{bid_id}/accept", headers=_client_h(state))
+    # Complete without an after photo — must 400
+    r2 = s.post(f"{API}/jobs/{jid}/complete", headers=_client_h(state))
+    assert r2.status_code == 400
+    assert "after" in r2.json()["detail"].lower()
+    state["job2_id"] = jid
+
+
+def test_complete_success(s, state):
+    # job_id is 'assigned' and has an after-photo — completion should succeed
+    r = s.post(f"{API}/jobs/{state['job_id']}/complete", headers=_client_h(state))
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "completed"
+
+
+# ---------- Reviews allowed once status in (completed, paid) ----------
+def test_review_stars_out_of_range(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/review",
+               json={"stars": 6, "comment": "great"}, headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_review_only_after_completed(s, state):
+    # short_job_id is still open -> should reject
+    r = s.post(f"{API}/jobs/{state['short_job_id']}/review",
+               json={"stars": 5}, headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_review_blocked_while_assigned(s, state):
+    # job2_id is 'assigned' (not completed) -> should reject
+    r = s.post(f"{API}/jobs/{state['job2_id']}/review",
+               json={"stars": 5}, headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_review_by_outsider_forbidden(s, state):
+    bystander_email = f"test_bystander_{uuid.uuid4().hex[:6]}@example.com"
+    r = s.post(f"{API}/auth/register", json={
+        "email": bystander_email, "password": PASS, "name": "By", "role": "client",
+    })
+    tok = r.json()["session_token"]
+    r2 = s.post(f"{API}/jobs/{state['job_id']}/review",
+                json={"stars": 5}, headers={"Authorization": f"Bearer {tok}"})
+    assert r2.status_code == 403
+
+
+def test_client_reviews_contractor_right_after_completion(s, state):
+    # job_id status is 'completed' (not paid yet) — review must still be allowed
+    r = s.post(f"{API}/jobs/{state['job_id']}/review",
+               json={"stars": 5, "comment": "Excellent work"}, headers=_client_h(state))
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["stars"] == 5
+    assert d["ratee_id"] == state["pro_id"]
+    # rating recomputed on contractor
+    u = s.get(f"{API}/users/{state['pro_id']}/reviews", headers=_client_h(state))
+    assert u.status_code == 200
+    body = u.json()
+    assert body["user"]["rating"] == 5.0
+    assert body["user"]["rating_count"] == 1
+
+
+def test_duplicate_review_rejected(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/review",
+               json={"stars": 4}, headers=_client_h(state))
+    assert r.status_code == 400
+
+
+# ---------- Pay AFTER completion — success path ----------
+def test_pay_job_after_complete(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/pay", headers=_client_h(state))
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["status"] == "succeeded"
+    assert p["platform_fee_cents"] == 4500  # 10% of $450 accepted amount
+    assert p["contractor_owed_cents"] == 40500
+    g = s.get(f"{API}/jobs/{state['job_id']}", headers=_client_h(state))
+    assert g.json()["status"] == "paid"
+
+
+def test_pay_twice_fails(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/pay", headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_contractor_reviews_client_after_paid(s, state):
+    # status='paid' — the contractor side of the review should still be accepted
+    r = s.post(f"{API}/jobs/{state['job_id']}/review",
+               json={"stars": 4, "comment": "Good client"}, headers=_pro_h(state))
+    assert r.status_code == 200
+    assert r.json()["ratee_id"] == state["client_id"]
+
+
+def test_get_job_reviews_with_my_review(s, state):
+    r = s.get(f"{API}/jobs/{state['job_id']}/reviews", headers=_client_h(state))
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["reviews"]) == 2
+    assert d["my_review"] is not None
+    assert d["my_review"]["rater_id"] == state["client_id"]
+
+
+# ---------- Dashboards ----------
+def test_my_jobs(s, state):
+    r = s.get(f"{API}/my/jobs", headers=_client_h(state))
+    assert r.status_code == 200
+    ids = [j["job_id"] for j in r.json()]
+    assert state["job_id"] in ids
+
+
+def test_my_bids(s, state):
+    r = s.get(f"{API}/my/bids", headers=_pro_h(state))
+    assert r.status_code == 200
+    assert any(b["bid_id"] == state["bid_id"] for b in r.json())
+
+
+def test_my_earnings(s, state):
+    r = s.get(f"{API}/my/earnings", headers=_pro_h(state))
+    assert r.status_code == 200
+    d = r.json()
+    assert d["jobs_paid"] >= 1
+    assert d["total_earned_cents"] >= 40500
+
+
+# ---------- Iteration 3: Bid sorting by rating ----------
+def test_bids_include_contractor_rating_fields(s, state):
+    # Post a new job, have pro (now rated 5.0) bid
+    r = s.post(f"{API}/jobs", json={
+        "title": "TEST_sort", "description": "sort test", "category": "Home",
+        "county": "Garland", "budget": 300, "bid_days": 7,
+    }, headers=_client_h(state))
+    assert r.status_code == 200
+    sort_job = r.json()["job_id"]
+
+    # Register second contractor with no rating
+    pro2_email = f"test_pro2_{uuid.uuid4().hex[:6]}@example.com"
+    r2 = s.post(f"{API}/auth/register", json={
+        "email": pro2_email, "password": PASS, "name": "Pro2", "role": "contractor",
+    })
+    pro2_tok = r2.json()["session_token"]
+
+    # pro2 bids first (unrated)
+    s.post(f"{API}/jobs/{sort_job}/bids", json={"amount": 250},
+           headers={"Authorization": f"Bearer {pro2_tok}"})
+    # rated pro bids second
+    s.post(f"{API}/jobs/{sort_job}/bids", json={"amount": 275}, headers=_pro_h(state))
+
+    b = s.get(f"{API}/jobs/{sort_job}/bids", headers=_client_h(state))
+    assert b.status_code == 200
+    bids = b.json()
+    assert len(bids) == 2
+    # every bid carries rating fields
+    for x in bids:
+        assert "contractor_rating" in x
+        assert "contractor_rating_count" in x
+        assert "contractor_jobs_done" in x
+    # Highest-rated contractor must come first
+    assert bids[0]["contractor_id"] == state["pro_id"]
+    assert bids[0]["contractor_rating"] >= bids[1]["contractor_rating"]
+
+
+# ---------- Iteration 3: Chat ----------
+def test_chat_requires_prior_bid(s, state):
+    # short_job_id has no bids yet — sending should 400
+    r = s.post(f"{API}/jobs/{state['short_job_id']}/messages",
+               json={"contractor_id": state["pro_id"], "text": "hi"},
+               headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_chat_empty_text_rejected(s, state):
+    r = s.post(f"{API}/jobs/{state['job_id']}/messages",
+               json={"contractor_id": state["pro_id"], "text": "   "},
+               headers=_client_h(state))
+    assert r.status_code == 400
+
+
+def test_chat_outsider_forbidden(s, state):
+    outsider_email = f"test_outsider_{uuid.uuid4().hex[:6]}@example.com"
+    r = s.post(f"{API}/auth/register", json={
+        "email": outsider_email, "password": PASS, "name": "Out", "role": "client",
+    })
+    tok = r.json()["session_token"]
+    r2 = s.post(f"{API}/jobs/{state['job_id']}/messages",
+                json={"contractor_id": state["pro_id"], "text": "sneaking in"},
+                headers={"Authorization": f"Bearer {tok}"})
+    assert r2.status_code == 403
+
+
+def test_chat_send_and_receive_order(s, state):
+    m1 = s.post(f"{API}/jobs/{state['job_id']}/messages",
+                json={"contractor_id": state["pro_id"], "text": "hello pro"},
+                headers=_client_h(state))
+    assert m1.status_code == 200, m1.text
+    time.sleep(0.05)
+    m2 = s.post(f"{API}/jobs/{state['job_id']}/messages",
+                json={"contractor_id": state["pro_id"], "text": "hi client"},
+                headers=_pro_h(state))
+    assert m2.status_code == 200
+
+    g = s.get(f"{API}/jobs/{state['job_id']}/messages",
+              params={"contractor_id": state["pro_id"]}, headers=_client_h(state))
+    assert g.status_code == 200
+    msgs = g.json()
+    assert len(msgs) >= 2
+    assert msgs[0]["text"] == "hello pro"
+    assert msgs[-1]["text"] == "hi client"
+
+
+def test_conversations_list(s, state):
+    r = s.get(f"{API}/conversations", headers=_client_h(state))
+    assert r.status_code == 200
+    convs = r.json()
+    match = [c for c in convs if c["job_id"] == state["job_id"]
+             and c["contractor_id"] == state["pro_id"]]
+    assert len(match) == 1
+    assert match[0]["last_message"] == "hi client"
+    assert match[0]["counterpart_id"] == state["pro_id"]
+
+    # contractor also sees the thread from their side
+    r2 = s.get(f"{API}/conversations", headers=_pro_h(state))
+    assert r2.status_code == 200
+    convs2 = r2.json()
+    m2 = [c for c in convs2 if c["job_id"] == state["job_id"]]
+    assert len(m2) >= 1
+    assert m2[0]["counterpart_id"] == state["client_id"]
 
 
 # ---------- Logout ----------

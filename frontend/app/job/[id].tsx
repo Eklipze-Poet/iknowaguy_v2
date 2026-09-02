@@ -16,6 +16,7 @@ import { useToast } from "@/src/components/Toast";
 import { api } from "@/src/api";
 import { Job } from "@/src/components/JobCard";
 import { JobPhotos } from "@/src/components/JobPhotos";
+import { Stars } from "@/src/components/Stars";
 import { STATUS_LABEL, dollars, timeLeft } from "@/src/constants";
 
 type Bid = {
@@ -23,10 +24,21 @@ type Bid = {
   contractor_id: string;
   contractor_name: string;
   contractor_rating: number;
+  contractor_rating_count: number;
+  contractor_jobs_done: number;
   amount: number;
   message: string;
   eta_days?: number;
   status: string;
+  created_at: string;
+};
+
+type Review = {
+  review_id: string;
+  rater_id: string;
+  rater_name: string;
+  stars: number;
+  comment: string;
   created_at: string;
 };
 
@@ -39,6 +51,8 @@ export default function JobDetail() {
 
   const [job, setJob] = useState<Job | null>(null);
   const [bids, setBids] = useState<Bid[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [myReview, setMyReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -46,7 +60,11 @@ export default function JobDetail() {
   const [message, setMessage] = useState("");
   const [eta, setEta] = useState("");
 
+  const [reviewStars, setReviewStars] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+
   const sheetRef = useRef<BottomSheet>(null);
+  const reviewSheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["70%"], []);
 
   const isOwner = user?.user_id === job?.client_id;
@@ -55,12 +73,15 @@ export default function JobDetail() {
 
   const load = useCallback(async () => {
     try {
-      const [j, b] = await Promise.all([
+      const [j, b, r] = await Promise.all([
         api.get<Job>(`/jobs/${id}`),
         api.get<Bid[]>(`/jobs/${id}/bids`),
+        api.get<{ reviews: Review[]; my_review: Review | null }>(`/jobs/${id}/reviews`),
       ]);
       setJob(j);
       setBids(b);
+      setReviews(r.reviews);
+      setMyReview(r.my_review);
     } catch (e: any) {
       toast.show(e.message || "Failed to load job", "error");
     } finally {
@@ -108,6 +129,42 @@ export default function JobDetail() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const completeJob = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/jobs/${id}/complete`);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.show("Job marked complete — leave a rating!", "success");
+      load();
+    } catch (e: any) {
+      toast.show(e.message || "Cannot complete yet", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReview = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/jobs/${id}/review`, { stars: reviewStars, comment: reviewComment.trim() });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      reviewSheetRef.current?.close();
+      setReviewComment("");
+      toast.show("Thanks for your rating!", "success");
+      load();
+    } catch (e: any) {
+      toast.show(e.message || "Failed to submit rating", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openChat = (contractorId: string, counterpartName: string) => {
+    router.push(
+      `/chat/${id}?contractorId=${contractorId}&name=${encodeURIComponent(counterpartName)}&jobTitle=${encodeURIComponent(job?.title || "")}`
+    );
   };
 
   if (loading || !job) {
@@ -158,6 +215,13 @@ export default function JobDetail() {
               <Text style={styles.bidName}>{bid.contractor_name.toUpperCase()}</Text>
               <Text style={styles.bidAmount}>{dollars(bid.amount)}</Text>
             </View>
+            <View style={styles.bidRating}>
+              <Stars value={bid.contractor_rating} size={13} />
+              <Text style={styles.bidMetaText}>
+                {bid.contractor_rating_count > 0 ? `${bid.contractor_rating} (${bid.contractor_rating_count})` : "NEW"}
+                {bid.contractor_jobs_done ? ` · ${bid.contractor_jobs_done} JOBS` : ""}
+              </Text>
+            </View>
             {!!bid.message && <Text style={styles.bidMsg}>{bid.message}</Text>}
             <View style={styles.bidMeta}>
               {bid.eta_days != null && <Text style={styles.bidMetaText}>ETA: {bid.eta_days}D</Text>}
@@ -165,15 +229,28 @@ export default function JobDetail() {
                 <Text style={styles.bidStatusText}>{bid.status.toUpperCase()}</Text>
               </View>
             </View>
-            {isOwner && job.status === "open" && (
-              <BrutalButton
-                title="ACCEPT THIS BID"
-                small
-                onPress={() => acceptBid(bid.bid_id)}
-                loading={busy}
-                testID={`accept-bid-${bid.bid_id}`}
-                style={{ marginTop: spacing.sm }}
-              />
+            {isOwner && (
+              <View style={styles.bidActions}>
+                <BrutalButton
+                  title="CHAT"
+                  variant="outline"
+                  small
+                  icon={<Ionicons name="chatbubble-ellipses" size={15} color={colors.onSurface} />}
+                  onPress={() => openChat(bid.contractor_id, bid.contractor_name)}
+                  testID={`chat-bid-${bid.bid_id}`}
+                  style={{ flex: 1 }}
+                />
+                {job.status === "open" && (
+                  <BrutalButton
+                    title="ACCEPT"
+                    small
+                    onPress={() => acceptBid(bid.bid_id)}
+                    loading={busy}
+                    testID={`accept-bid-${bid.bid_id}`}
+                    style={{ flex: 1 }}
+                  />
+                )}
+              </View>
             )}
           </View>
         ))}
@@ -190,6 +267,23 @@ export default function JobDetail() {
             />
           </>
         )}
+
+        {(job.status === "completed" || job.status === "paid") && (
+          <>
+            <View style={styles.divider} />
+            <Text style={styles.sectionLabel}>RATINGS ({reviews.length})</Text>
+            {reviews.length === 0 && <Text style={styles.noBids}>NO RATINGS YET</Text>}
+            {reviews.map((r) => (
+              <View key={r.review_id} style={styles.reviewRow} testID={`review-${r.review_id}`}>
+                <View style={styles.reviewTop}>
+                  <Text style={styles.reviewName}>{r.rater_name.toUpperCase()}</Text>
+                  <Stars value={r.stars} size={14} />
+                </View>
+                {!!r.comment && <Text style={styles.reviewComment}>{r.comment}</Text>}
+              </View>
+            ))}
+          </>
+        )}
       </ScrollView>
 
       {/* Sticky action bar */}
@@ -203,20 +297,54 @@ export default function JobDetail() {
           </View>
         )}
         {isContractor && myBid && (
-          <View style={styles.myBidInfo}>
-            <Text style={styles.myBidText}>YOUR BID: {dollars(myBid.amount)} · {myBid.status.toUpperCase()}</Text>
+          <View style={styles.footerStack}>
+            <View style={styles.myBidInfo}>
+              <Text style={styles.myBidText}>YOUR BID: {dollars(myBid.amount)} · {myBid.status.toUpperCase()}</Text>
+            </View>
+            <BrutalButton
+              title="CHAT WITH CLIENT"
+              variant="dark"
+              icon={<Ionicons name="chatbubble-ellipses" size={16} color={colors.onSurfaceInverse} />}
+              onPress={() => openChat(user!.user_id, job.client_name || "Client")}
+              testID="contractor-chat-button"
+            />
+            {(job.status === "completed" || job.status === "paid") && !myReview && (
+              <BrutalButton title="RATE THE CLIENT" onPress={() => reviewSheetRef.current?.expand()} testID="rate-button" />
+            )}
+            {(job.status === "completed" || job.status === "paid") && myReview && (
+              <View style={[styles.myBidInfo, { backgroundColor: colors.brandTertiary }]}>
+                <Text style={styles.myBidText}>YOU RATED THIS JOB · THANKS</Text>
+              </View>
+            )}
           </View>
         )}
-        {isOwner && job.status === "assigned" && (
-          <BrutalButton
-            title={`PAY ${dollars(job.accepted_amount || 0)} · CHECKOUT`}
-            onPress={() => router.push(`/checkout/${job.job_id}`)}
-            testID="go-checkout-button"
-          />
+        {isOwner && job.status === "assigned" && (job.after_photos?.length ? (
+          <BrutalButton title="CONFIRM JOB COMPLETE" onPress={completeJob} loading={busy} testID="confirm-complete-button" />
+        ) : (
+          <View style={styles.myBidInfo}>
+            <Text style={styles.myBidText}>IN PROGRESS · WAITING FOR THE AFTER PHOTO</Text>
+          </View>
+        ))}
+        {isOwner && job.status === "completed" && (
+          <View style={styles.footerStack}>
+            <BrutalButton
+              title={`PAY 10% FEE · ${dollars((job.accepted_amount || 0) * 0.1)}`}
+              onPress={() => router.push(`/checkout/${job.job_id}`)}
+              testID="go-checkout-button"
+            />
+            {!myReview && (
+              <BrutalButton title="RATE THE CONTRACTOR" variant="dark" onPress={() => reviewSheetRef.current?.expand()} testID="rate-button" />
+            )}
+          </View>
         )}
         {isOwner && job.status === "paid" && (
-          <View style={[styles.myBidInfo, { backgroundColor: colors.success }]}>
-            <Text style={styles.myBidText}>PAID · JOB COMPLETE</Text>
+          <View style={styles.footerStack}>
+            <View style={[styles.myBidInfo, { backgroundColor: colors.success }]}>
+              <Text style={styles.myBidText}>COMPLETE · 10% FEE PAID</Text>
+            </View>
+            {!myReview && (
+              <BrutalButton title="RATE THE CONTRACTOR" onPress={() => reviewSheetRef.current?.expand()} testID="rate-button" />
+            )}
           </View>
         )}
         {isOwner && job.status === "open" && (
@@ -244,6 +372,36 @@ export default function JobDetail() {
           <Field label="ETA (DAYS)" testID="bid-eta-input" value={eta} onChangeText={setEta} keyboardType="number-pad" placeholder="3" />
           <Field label="MESSAGE" testID="bid-message-input" value={message} onChangeText={setMessage} placeholder="Why choose you?" multiline style={{ height: 90, textAlignVertical: "top" }} />
           <BrutalButton title="SUBMIT BID" onPress={submitBid} loading={busy} testID="submit-bid-button" />
+        </KeyboardAwareScrollView>
+      </BottomSheet>
+
+      <BottomSheet
+        ref={reviewSheetRef}
+        index={-1}
+        snapPoints={snapPoints}
+        enablePanDownToClose
+        backdropComponent={(props) => (
+          <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
+        )}
+        handleStyle={styles.sheetHandle}
+        backgroundStyle={styles.sheetBg}
+      >
+        <KeyboardAwareScrollView contentContainerStyle={styles.sheetContent} bottomOffset={20}>
+          <Text style={styles.sheetTitle}>LEAVE A RATING</Text>
+          <Text style={styles.sheetSub}>HOW DID IT GO?</Text>
+          <View style={{ alignItems: "center", marginVertical: spacing.lg }}>
+            <Stars value={reviewStars} size={40} onChange={setReviewStars} testID="review-stars" />
+          </View>
+          <Field
+            label="COMMENT (OPTIONAL)"
+            testID="review-comment-input"
+            value={reviewComment}
+            onChangeText={setReviewComment}
+            placeholder="Share your experience..."
+            multiline
+            style={{ height: 90, textAlignVertical: "top" }}
+          />
+          <BrutalButton title="SUBMIT RATING" onPress={submitReview} loading={busy} testID="submit-review-button" />
         </KeyboardAwareScrollView>
       </BottomSheet>
     </View>
@@ -283,6 +441,13 @@ const styles = StyleSheet.create({
   bidMsg: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.onSurface, lineHeight: 18 },
   bidMeta: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: 2 },
   bidMetaText: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.info },
+  bidRating: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  bidActions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
+  reviewRow: { borderWidth: BORDER, borderColor: colors.border, padding: spacing.md, marginBottom: spacing.md, gap: spacing.xs },
+  reviewTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  reviewName: { fontFamily: fonts.displayBold, fontSize: type.base, color: colors.onSurface },
+  reviewComment: { fontFamily: fonts.mono, fontSize: type.sm, color: colors.onSurface, lineHeight: 18 },
+  footerStack: { gap: spacing.sm },
   bidStatus: { borderWidth: BORDER, borderColor: colors.border, paddingHorizontal: spacing.sm, paddingVertical: 2, backgroundColor: colors.brandTertiary },
   bidStatusText: { fontFamily: fonts.mono, fontSize: 10, color: colors.onSurface },
   footer: { padding: spacing.lg, borderTopWidth: BORDER, borderTopColor: colors.border, backgroundColor: colors.surface },

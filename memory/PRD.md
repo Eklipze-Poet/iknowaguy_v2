@@ -21,21 +21,27 @@ Mobile app (iOS + Android) connecting people in Garland, Pulaski, White, Saline 
 - Contractor uploads before & after job photos.
 
 ## Implemented (2026-08-24)
-- Auth: register/login/me/logout/role, Emergent Google OAuth session exchange.
+- Auth: register/login/me/logout/role, Emergent Google OAuth session exchange, terms acceptance gate.
 - Jobs: create (client), list w/ filters, detail, bidding-window enforcement (bid_close_at / bids_open).
-- Bids: place (contractor), list, accept (client) with auto-reject of others.
+- Bids: place (contractor), list (sorted by contractor rating), accept (client) with auto-reject of others.
 - Payments: payment-quote + pay with 10%/90% split; contractor earnings & jobs_done.
 - Dashboards: my jobs / my bids / earnings.
 - Before/After photos: contractor-only upload to Object Storage, token-authed serving, gallery on job detail.
+- Photo-proof completion gate: client confirms complete only after an "after" photo exists.
+- 10% fee collected AFTER completion: accept → work + photos → client confirms complete → client pays 10% fee (90% paid to contractor directly).
+- Ratings & reviews: both parties rate each other after completion; ratings aggregate and rank contractors.
+- In-app chat: client<->contractor thread per job, opens once a bid is placed; CHATS tab + conversations list.
+- Role-aware onboarding walkthrough + dedicated "How It Works" screen with FOR CLIENTS / FOR CONTRACTORS toggle.
+- Terms & Your Rights: forced accept at sign-up + viewable in Profile (app-not-responsible disclaimer).
+- Diverse welcome hero imagery (a man and a woman, people of color).
 - Renamed app to "I Know A Guy"; camera/photo permissions in app.json.
-- Verified: 39/39 backend tests pass.
+- Verified: 60/60 backend tests pass; full frontend E2E confirmed.
 
 ## Backlog / Remaining
-- P1: Live Stripe Connect card payments + contractor payout onboarding (needs Stripe keys).
-- P1: Ratings & reviews after job completion.
-- P2: In-app messaging between client and contractor.
-- P2: Push notifications for new bids / accepted bids (needs deploy + build + google-services.json).
-- P2: Mark job "completed" after after-photos + client confirmation.
+- P1: Live payments — user wants Cash App / Apple Pay / PayPal. Needs Stripe (Apple Pay + Cash App Pay via Stripe) and/or PayPal keys; requires a native build to test wallets.
+- P2: Push notifications for new bids / accepted bids / new messages (needs deploy + build + google-services.json).
+- P2: Dispute reporting / flag a user.
+- P2: Real-time chat (websockets) instead of polling.
 
 ## Next Tasks
-- Gather Stripe keys and wire real checkout via Stripe Connect destination charges.
+- Gather Stripe (Apple Pay + Cash App Pay) and/or PayPal credentials and wire real checkout with automatic 90% payouts.

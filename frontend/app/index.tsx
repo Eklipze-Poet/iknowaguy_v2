@@ -17,6 +17,7 @@ export default function Index() {
 
   if (!user) return <Redirect href="/welcome" />;
   if (!user.role) return <Redirect href="/select-role" />;
+  if (!user.terms_accepted) return <Redirect href="/terms" />;
   return <Redirect href="/(tabs)" />;
 }
 

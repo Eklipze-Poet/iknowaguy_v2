@@ -9,9 +9,9 @@ import { useRouter } from "expo-router";
 import { colors, fonts, spacing, type, BORDER } from "@/src/theme";
 
 const HERO_CLIENT =
-  "https://images.unsplash.com/photo-1587582423116-ec07293f0395?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200";
+  "https://images.pexels.com/photos/6791514/pexels-photo-6791514.jpeg?auto=compress&cs=tinysrgb&w=1200";
 const HERO_CONTRACTOR =
-  "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200";
+  "https://images.pexels.com/photos/14682210/pexels-photo-14682210.jpeg?auto=compress&cs=tinysrgb&w=1200";
 
 function Panel({
   image,

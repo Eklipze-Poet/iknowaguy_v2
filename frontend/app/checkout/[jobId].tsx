@@ -67,14 +67,14 @@ export default function Checkout() {
         <View style={styles.successBox}>
           <Ionicons name="checkmark-done" size={48} color={colors.onSurface} />
           <Text style={styles.successTitle}>PAYMENT{"\n"}CONFIRMED</Text>
-          <Text style={styles.successSub}>{money(quote.amount_cents)} CHARGED</Text>
+          <Text style={styles.successSub}>{money(quote.platform_fee_cents)} SERVICE FEE PAID</Text>
           <View style={styles.successRow}>
-            <Text style={styles.successLabel}>CONTRACTOR GETS</Text>
-            <Text style={styles.successVal}>{money(quote.contractor_owed_cents)}</Text>
+            <Text style={styles.successLabel}>JOB TOTAL</Text>
+            <Text style={styles.successVal}>{money(quote.amount_cents)}</Text>
           </View>
           <View style={styles.successRow}>
-            <Text style={styles.successLabel}>SERVICE FEE</Text>
-            <Text style={styles.successVal}>{money(quote.platform_fee_cents)}</Text>
+            <Text style={styles.successLabel}>PAY CONTRACTOR DIRECT</Text>
+            <Text style={styles.successVal}>{money(quote.contractor_owed_cents)}</Text>
           </View>
         </View>
         <BrutalButton title="BACK TO JOB" variant="dark" onPress={() => router.replace(`/job/${jobId}`)} testID="checkout-done-button" />
@@ -96,26 +96,32 @@ export default function Checkout() {
 
           <View style={styles.dashed} />
 
-          <LineItem label="ACCEPTED BID" value={money(quote.amount_cents)} />
-          <LineItem label={`SERVICE FEE (${quote.platform_fee_pct}%)`} value={"- " + money(quote.platform_fee_cents)} muted />
-          <LineItem label="CONTRACTOR PAYOUT (90%)" value={money(quote.contractor_owed_cents)} muted />
+          <View style={styles.successBadge}>
+            <Ionicons name="checkmark-circle" size={14} color={colors.onSurface} />
+            <Text style={styles.successBadgeText}>JOB COMPLETE</Text>
+          </View>
+
+          <View style={styles.dashed} />
+
+          <LineItem label="JOB TOTAL" value={money(quote.amount_cents)} />
+          <LineItem label="CONTRACTOR — PAID DIRECT (90%)" value={money(quote.contractor_owed_cents)} muted />
 
           <View style={styles.dashed} />
 
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>YOU PAY</Text>
-            <Text style={styles.totalValue}>{money(quote.amount_cents)}</Text>
+            <Text style={styles.totalLabel}>I KNOW A GUY FEE ({quote.platform_fee_pct}%)</Text>
+            <Text style={styles.totalValue}>{money(quote.platform_fee_cents)}</Text>
           </View>
         </View>
 
         <View style={styles.note}>
           <Ionicons name="lock-closed" size={14} color={colors.onSurface} />
-          <Text style={styles.noteText}>Your payment is held securely. I Know A Guy keeps 10% and releases 90% to the contractor.</Text>
+          <Text style={styles.noteText}>The job is complete. Pay the I Know A Guy 10% service fee here; pay your contractor their 90% directly.</Text>
         </View>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        <BrutalButton title={`PAY ${money(quote.amount_cents)}`} onPress={pay} loading={paying} testID="confirm-payment-button" />
+        <BrutalButton title={`PAY 10% FEE · ${money(quote.platform_fee_cents)}`} onPress={pay} loading={paying} testID="confirm-payment-button" />
       </View>
     </View>
   );
@@ -146,6 +152,8 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
   totalLabel: { fontFamily: fonts.mono, fontSize: type.base, color: colors.onSurface, alignSelf: "center" },
   totalValue: { fontFamily: fonts.displayBold, fontSize: type["4xl"], color: colors.onSurface },
+  successBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "center", borderWidth: BORDER, borderColor: colors.border, paddingHorizontal: spacing.sm, paddingVertical: 3, backgroundColor: colors.success },
+  successBadgeText: { fontFamily: fonts.mono, fontSize: 10, color: colors.onSurface, letterSpacing: 1 },
   note: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start", marginTop: spacing.lg, padding: spacing.md, borderWidth: BORDER, borderColor: colors.border, backgroundColor: colors.brandTertiary },
   noteText: { flex: 1, fontFamily: fonts.mono, fontSize: type.sm, color: colors.onSurface, lineHeight: 18 },
   footer: { padding: spacing.lg, borderTopWidth: BORDER, borderTopColor: colors.border, backgroundColor: colors.surface },

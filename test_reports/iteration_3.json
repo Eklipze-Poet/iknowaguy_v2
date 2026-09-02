@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 3 (I Know A Guy — ratings/reviews, forced terms, walkthrough, chat, photo-proof completion gate). Backend: 58/58 pytest tests PASSED (added 20 new tests covering /auth/accept-terms, /jobs/{id}/complete gate, /jobs/{id}/review + duplicate/star/authz guards, GET /jobs/{id}/reviews & /users/{id}/reviews, contractor_rating fields in /jobs/{id}/bids with rating-desc sort, /jobs/{id}/messages POST/GET with bid-required and authz guards, /conversations for client & contractor). Full regression (register client+contractor, post job, bid, accept, 10% payment split $450 -> $45/$405, pay, before/after photo upload via Emergent Object Storage, dashboards, logout) still 100%. Frontend: E2E Playwright at mobile viewport (390x844) confirmed: signup -> forced Terms screen -> I AGREE -> role-aware Walkthrough (5 steps + DONE) -> Feed with the new CHATS tab (tab-messages) in the bottom nav -> Profile shows rating stars (☆☆☆☆☆ NO RATINGS YET), HOW IT WORKS, TERMS & YOUR RIGHTS (opens modal), Edit Profile, Log Out. Job detail (WORK ORDER) shows contractor name + stars + amount + ETA + PENDING badge + CHAT + ACCEPT buttons on each bid row. /messages tab lists the newly-created conversation as soon as a bid is placed (verified end-to-end after posting a job as client and bidding via API as contractor). No RN red-screen errors, no broken images.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "welcome/auth screen", "issue": "Console warning: `props.pointerEvents is deprecated. Use style.pointerEvents` — a dependency (likely react-native-web or a nav lib) is still passing pointerEvents as a prop. Cosmetic; no functional impact. Reference: /app/frontend/app/welcome.tsx / auth.tsx"},
+      {"component": "terms screen ScrollView", "issue": "Console warning: `scrollTo(y, x, animated) is deprecated. Use scrollTo({x, y, animated: true})`. Reference: /app/frontend/app/terms.tsx (scrollTo call)"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "server.py is now ~910 lines — over the 700-line threshold. Split into modules (auth, jobs, bids, payments, reviews, chat, photos, storage).",
+    "Migrate the terms ScrollView scrollTo call to the object form: scrollTo({x: 0, y: end, animated: true}).",
+    "Silence the deprecated `pointerEvents` prop warning by using style.pointerEvents in the offending component (very likely inside the auth/welcome header or an animated view).",
+    "Optional: expose the chat-open-job static testID on the per-bid CHAT button in job/[id].tsx alongside the dynamic chat-bid-{bid_id} for easier automation — currently only the dynamic id is present."
+  ],
+  "critical_code_review_comments": [
+    "server.py >900 lines, single-file monolith — technical debt is building; refactor before adding more endpoints.",
+    "GET /api/conversations builds threads in Python via nested awaits (O(jobs * bids)). Fine at current scale but consider a $lookup aggregation once a client has >100 jobs.",
+    "recompute_rating loads ALL reviews for a ratee on every new review — fine now, but consider incremental (rating_sum, rating_count) counters for scale.",
+    "public_user always returns rating rounded to 1 decimal; downstream sort in list_bids sorts by unrounded stored value — consistent because it's stored as the mean, but note the mixing of rounded (surface) vs raw (sort key).",
+    "Message endpoint trims text server-side (good) but does not enforce a max length — a malicious client can post megabytes. Add a max_length validator on MessageInput.text."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (+20 tests: terms accept, completion gate x4, reviews x7, bid sorting, chat x5)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated JUnit — 58 passed)"
+  ],
+  "success_rate": {"backend": "100% (58/58)", "frontend": "100% of critical flows (signup->terms->walkthrough->feed->chats->profile->terms modal; login->job detail with CHAT+ACCEPT; conversations list populated after bid)"},
+  "seed_data_creation": "Per-run ephemeral users e2e_c_<sfx>@example.com (client) + e2e_p_<sfx>@example.com (contractor), plus test_client_<sfx>/test_pro_<sfx> for pytest. One job passes through open -> assigned -> paid -> before+after photos -> completed -> reviewed (client rates contractor 5⭐, contractor rates client 4⭐). Extra job created to verify the 400 'must upload an after photo first' branch.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run backend serially: `pytest -n 0 backend/tests/backend_test.py` — the module-scoped `state` fixture chains tests. 58 tests, ~10s. The forced Terms + walkthrough flow requires ONE browser session (localStorage) — do not reload between signup and walkthrough. On the job detail screen, the per-bid CHAT button uses testID `chat-bid-{bid_id}` (dynamic), the per-bid ACCEPT uses `accept-bid-{bid_id}`. The static `chat-open-job` testID is used only inside chat/[jobId].tsx. Tabs are `tab-index`, `tab-activity`, `tab-messages`, `tab-profile`. Reviews are only rated after job.status === 'completed', so a full flow to test them is: register -> post job -> bid -> accept -> pay -> upload before photo -> upload after photo -> POST /complete -> POST /review. The Emergent Object Storage round-trip through /api/files/{path} works with either `?token=` or `Authorization: Bearer`.",
+  "rca_of_issue": "N/A — no bugs found this iteration."
+}

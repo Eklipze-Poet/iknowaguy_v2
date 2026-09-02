@@ -17,7 +17,9 @@ export type User = {
   categories: string[];
   picture?: string | null;
   rating: number;
+  rating_count: number;
   jobs_done: number;
+  terms_accepted: boolean;
 };
 
 type AuthState = {
@@ -27,6 +29,7 @@ type AuthState = {
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: (role?: string) => Promise<void>;
   setRole: (role: string, counties: string[], categories: string[]) => Promise<void>;
+  acceptTerms: () => Promise<void>;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -134,6 +137,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(updated);
   };
 
+  const acceptTerms = async () => {
+    const updated = await api.post<User>("/auth/accept-terms");
+    setUser(updated);
+  };
+
   const refresh = async () => {
     await loadMe();
   };
@@ -149,7 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, register, login, loginWithGoogle, setRole, refresh, logout }}
+      value={{ user, loading, register, login, loginWithGoogle, setRole, acceptTerms, refresh, logout }}
     >
       {children}
     </AuthContext.Provider>

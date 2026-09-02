@@ -145,6 +145,16 @@ class RoleInput(BaseModel):
     categories: List[str] = []
 
 
+class ReviewInput(BaseModel):
+    stars: int
+    comment: str = ""
+
+
+class MessageInput(BaseModel):
+    contractor_id: str
+    text: str
+
+
 # ---------------------------------------------------------------------------
 # Auth helpers
 # ---------------------------------------------------------------------------
@@ -168,8 +178,10 @@ def public_user(u: dict) -> dict:
         "counties": u.get("counties", []),
         "categories": u.get("categories", []),
         "picture": u.get("picture"),
-        "rating": u.get("rating", 0),
+        "rating": round(u.get("rating", 0), 1),
+        "rating_count": u.get("rating_count", 0),
         "jobs_done": u.get("jobs_done", 0),
+        "terms_accepted": u.get("terms_accepted", False),
     }
 
 
@@ -227,7 +239,9 @@ async def register(body: RegisterInput):
         "categories": body.categories,
         "picture": None,
         "rating": 0,
+        "rating_count": 0,
         "jobs_done": 0,
+        "terms_accepted": False,
         "created_at": now_utc(),
     }
     await db.users.insert_one(user)
@@ -269,7 +283,9 @@ async def google_session(body: SessionInput):
             "categories": [],
             "picture": data.get("picture"),
             "rating": 0,
+            "rating_count": 0,
             "jobs_done": 0,
+            "terms_accepted": False,
             "created_at": now_utc(),
         }
         await db.users.insert_one(user)
@@ -289,6 +305,16 @@ async def set_role(body: RoleInput, user: dict = Depends(get_current_user)):
     await db.users.update_one(
         {"user_id": user["user_id"]},
         {"$set": {"role": body.role, "counties": body.counties, "categories": body.categories}},
+    )
+    updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return public_user(updated)
+
+
+@api_router.post("/auth/accept-terms")
+async def accept_terms(user: dict = Depends(get_current_user)):
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"terms_accepted": True, "terms_accepted_at": now_utc()}},
     )
     updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
     return public_user(updated)
@@ -412,6 +438,8 @@ def public_bid(b: dict) -> dict:
         "contractor_id": b["contractor_id"],
         "contractor_name": b.get("contractor_name", ""),
         "contractor_rating": b.get("contractor_rating", 0),
+        "contractor_rating_count": b.get("contractor_rating_count", 0),
+        "contractor_jobs_done": b.get("contractor_jobs_done", 0),
         "amount": b["amount"],
         "message": b.get("message", ""),
         "eta_days": b.get("eta_days"),
@@ -422,8 +450,19 @@ def public_bid(b: dict) -> dict:
 
 @api_router.get("/jobs/{job_id}/bids")
 async def list_bids(job_id: str, user: dict = Depends(get_current_user)):
-    bids = await db.bids.find({"job_id": job_id}, {"_id": 0}).sort("created_at", 1).to_list(200)
-    return [public_bid(b) for b in bids]
+    bids = await db.bids.find({"job_id": job_id}, {"_id": 0}).to_list(200)
+    result = []
+    for b in bids:
+        contractor = await db.users.find_one({"user_id": b["contractor_id"]}, {"_id": 0})
+        item = public_bid(b)
+        if contractor:
+            item["contractor_rating"] = round(contractor.get("rating", 0), 1)
+            item["contractor_rating_count"] = contractor.get("rating_count", 0)
+            item["contractor_jobs_done"] = contractor.get("jobs_done", 0)
+        result.append(item)
+    # Highly-rated contractors rise to the top of the bid list.
+    result.sort(key=lambda x: (x.get("contractor_rating", 0), x.get("contractor_rating_count", 0)), reverse=True)
+    return result
 
 
 @api_router.post("/jobs/{job_id}/bids")
@@ -527,8 +566,8 @@ async def pay_job(job_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Job not found")
     if job["client_id"] != user["user_id"]:
         raise HTTPException(status_code=403, detail="Not your job")
-    if job["status"] != "assigned":
-        raise HTTPException(status_code=400, detail="Job is not ready for payment")
+    if job["status"] != "completed":
+        raise HTTPException(status_code=400, detail="The 10% fee is collected after the job is completed")
     amount_cents = int(round(job["accepted_amount"] * 100))
     fee, payout = fee_split(amount_cents)
     payment = {
@@ -586,6 +625,194 @@ async def my_earnings(user: dict = Depends(get_current_user)):
     payments = await db.payments.find({"contractor_id": user["user_id"]}, {"_id": 0}).to_list(500)
     total = sum(p["contractor_owed_cents"] for p in payments)
     return {"total_earned_cents": total, "jobs_paid": len(payments)}
+
+
+# ---------------------------------------------------------------------------
+# Job completion (photo-proof gate) + reviews
+# ---------------------------------------------------------------------------
+@api_router.post("/jobs/{job_id}/complete")
+async def complete_job(job_id: str, user: dict = Depends(get_current_user)):
+    job = await db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job["client_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Only the client can confirm completion")
+    if job["status"] != "assigned":
+        raise HTTPException(status_code=400, detail="Only an in-progress job can be marked complete")
+    if not job.get("after_photos"):
+        raise HTTPException(status_code=400, detail="The contractor must upload an 'after' photo first")
+    await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "completed", "completed_at": now_utc()}})
+    updated = await db.jobs.find_one({"job_id": job_id}, {"_id": 0})
+    return public_job(updated, await db.bids.count_documents({"job_id": job_id}))
+
+
+def public_review(r: dict) -> dict:
+    return {
+        "review_id": r["review_id"],
+        "job_id": r["job_id"],
+        "rater_id": r["rater_id"],
+        "rater_name": r.get("rater_name", ""),
+        "ratee_id": r["ratee_id"],
+        "stars": r["stars"],
+        "comment": r.get("comment", ""),
+        "created_at": iso(r["created_at"]),
+    }
+
+
+async def recompute_rating(user_id: str):
+    reviews = await db.reviews.find({"ratee_id": user_id}, {"_id": 0}).to_list(1000)
+    if reviews:
+        avg = sum(r["stars"] for r in reviews) / len(reviews)
+    else:
+        avg = 0
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"rating": avg, "rating_count": len(reviews)}},
+    )
+
+
+@api_router.post("/jobs/{job_id}/review")
+async def create_review(job_id: str, body: ReviewInput, user: dict = Depends(get_current_user)):
+    if body.stars < 1 or body.stars > 5:
+        raise HTTPException(status_code=400, detail="Stars must be 1-5")
+    job = await db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job["status"] not in ("completed", "paid"):
+        raise HTTPException(status_code=400, detail="You can review after the job is completed")
+    uid = user["user_id"]
+    if uid == job["client_id"]:
+        ratee = job.get("contractor_id")
+    elif uid == job.get("contractor_id"):
+        ratee = job["client_id"]
+    else:
+        raise HTTPException(status_code=403, detail="You were not part of this job")
+    existing = await db.reviews.find_one({"job_id": job_id, "rater_id": uid})
+    if existing:
+        raise HTTPException(status_code=400, detail="You already reviewed this job")
+    review = {
+        "review_id": f"rev_{uuid.uuid4().hex[:12]}",
+        "job_id": job_id,
+        "rater_id": uid,
+        "rater_name": user.get("name", ""),
+        "ratee_id": ratee,
+        "stars": body.stars,
+        "comment": body.comment,
+        "created_at": now_utc(),
+    }
+    await db.reviews.insert_one(review)
+    await recompute_rating(ratee)
+    return public_review(review)
+
+
+@api_router.get("/jobs/{job_id}/reviews")
+async def job_reviews(job_id: str, user: dict = Depends(get_current_user)):
+    reviews = await db.reviews.find({"job_id": job_id}, {"_id": 0}).to_list(50)
+    mine = next((r for r in reviews if r["rater_id"] == user["user_id"]), None)
+    return {"reviews": [public_review(r) for r in reviews], "my_review": public_review(mine) if mine else None}
+
+
+@api_router.get("/users/{user_id}/reviews")
+async def user_reviews(user_id: str, _: dict = Depends(get_current_user)):
+    reviews = await db.reviews.find({"ratee_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    u = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return {
+        "user": public_user(u) if u else None,
+        "reviews": [public_review(r) for r in reviews],
+    }
+
+
+# ---------------------------------------------------------------------------
+# In-app chat (available once a contractor has bid on the job)
+# ---------------------------------------------------------------------------
+def public_message(m: dict) -> dict:
+    return {
+        "message_id": m["message_id"],
+        "job_id": m["job_id"],
+        "contractor_id": m["contractor_id"],
+        "sender_id": m["sender_id"],
+        "text": m["text"],
+        "created_at": iso(m["created_at"]),
+    }
+
+
+@api_router.get("/conversations")
+async def conversations(user: dict = Depends(get_current_user)):
+    uid = user["user_id"]
+    threads = []
+    if user.get("role") == "client":
+        jobs = await db.jobs.find({"client_id": uid}, {"_id": 0}).to_list(200)
+        for j in jobs:
+            bids = await db.bids.find({"job_id": j["job_id"]}, {"_id": 0}).to_list(200)
+            for b in bids:
+                threads.append((j, b["contractor_id"], b.get("contractor_name", "")))
+    else:
+        bids = await db.bids.find({"contractor_id": uid}, {"_id": 0}).to_list(200)
+        for b in bids:
+            j = await db.jobs.find_one({"job_id": b["job_id"]}, {"_id": 0})
+            if j:
+                threads.append((j, uid, user.get("name", "")))
+
+    result = []
+    for j, contractor_id, contractor_name in threads:
+        last = await db.messages.find_one(
+            {"job_id": j["job_id"], "contractor_id": contractor_id}, {"_id": 0}, sort=[("created_at", -1)]
+        )
+        if user.get("role") == "client":
+            counterpart_id, counterpart_name = contractor_id, contractor_name
+        else:
+            counterpart_id, counterpart_name = j["client_id"], j.get("client_name", "")
+        result.append({
+            "job_id": j["job_id"],
+            "job_title": j["title"],
+            "job_status": j["status"],
+            "contractor_id": contractor_id,
+            "counterpart_id": counterpart_id,
+            "counterpart_name": counterpart_name,
+            "last_message": last["text"] if last else None,
+            "last_at": iso(last["created_at"]) if last else iso(j["created_at"]),
+        })
+    result.sort(key=lambda x: x["last_at"], reverse=True)
+    return result
+
+
+async def _thread_access(job_id: str, contractor_id: str, user: dict):
+    job = await db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    uid = user["user_id"]
+    if uid != job["client_id"] and uid != contractor_id:
+        raise HTTPException(status_code=403, detail="Not part of this conversation")
+    bid = await db.bids.find_one({"job_id": job_id, "contractor_id": contractor_id})
+    if not bid:
+        raise HTTPException(status_code=400, detail="Chat opens after a bid is placed")
+    return job
+
+
+@api_router.get("/jobs/{job_id}/messages")
+async def get_messages(job_id: str, contractor_id: str = Query(...), user: dict = Depends(get_current_user)):
+    await _thread_access(job_id, contractor_id, user)
+    msgs = await db.messages.find(
+        {"job_id": job_id, "contractor_id": contractor_id}, {"_id": 0}
+    ).sort("created_at", 1).to_list(500)
+    return [public_message(m) for m in msgs]
+
+
+@api_router.post("/jobs/{job_id}/messages")
+async def send_message(job_id: str, body: MessageInput, user: dict = Depends(get_current_user)):
+    if not body.text.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+    await _thread_access(job_id, body.contractor_id, user)
+    msg = {
+        "message_id": f"msg_{uuid.uuid4().hex[:12]}",
+        "job_id": job_id,
+        "contractor_id": body.contractor_id,
+        "sender_id": user["user_id"],
+        "text": body.text.strip(),
+        "created_at": now_utc(),
+    }
+    await db.messages.insert_one(msg)
+    return public_message(msg)
 
 
 # ---------------------------------------------------------------------------
@@ -667,6 +894,9 @@ async def startup():
     await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
     await db.jobs.create_index("job_id", unique=True)
     await db.bids.create_index("bid_id", unique=True)
+    await db.reviews.create_index([("job_id", 1), ("rater_id", 1)], unique=True)
+    await db.reviews.create_index("ratee_id")
+    await db.messages.create_index([("job_id", 1), ("contractor_id", 1), ("created_at", 1)])
     try:
         await run_in_threadpool(init_storage)
         logger.info("Object storage initialized")
