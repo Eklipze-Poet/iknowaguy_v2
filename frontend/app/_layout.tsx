@@ -14,10 +14,10 @@ import { ToastProvider } from "@/src/components/Toast";
 
 LogBox.ignoreAllLogs(true);
 
-// Keep the native splash visible from cold start until icon fonts register.
-// Required because @expo/vector-icons' componentDidMount fallback fires
-// Font.loadAsync against a broken vendor path if any <Icon> mounts before
-// the family is registered — which throws on Android Expo Go.
+// Keep the native splash visible from cold start until the icon font registers.
+// Required because @react-native-vector-icons glyphs render as blank boxes if
+// an <Ionicons> mounts before the "Ionicons" font family is registered — which
+// happens on Android Expo Go / web where the vendor font isn't preloaded.
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {

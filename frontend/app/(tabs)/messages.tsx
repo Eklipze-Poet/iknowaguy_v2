@@ -1,9 +1,8 @@
 import React, { useState, useCallback } from "react";
 import { View, Text, FlatList, StyleSheet, Pressable, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { useRouter, useFocusEffect } from "expo-router";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { colors, fonts, spacing, type, BORDER } from "@/src/theme";
 import { api } from "@/src/api";

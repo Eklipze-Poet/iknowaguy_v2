@@ -4,7 +4,7 @@
 Mobile app (iOS + Android) connecting people in Garland, Pulaski, White, Saline and Woodruff County, Arkansas with contractors that work on homes and cars. Clients post jobs; small businesses/individuals bid. The app collects 10% of the total bill. The client sets how long the bidding window stays open. The contractor uploads before & after photos of the job.
 
 ## Architecture
-- Frontend: Expo (React Native) + expo-router, brutalist "I Know A Guy" design (Space Grotesk / JetBrains Mono, warning-yellow + black).
+- Frontend: Expo SDK 57 (React Native 0.86) + expo-router, brutalist "I Know A Guy" design (Space Grotesk / JetBrains Mono, warning-yellow + black). Icons via @react-native-vector-icons/ionicons.
 - Backend: FastAPI + MongoDB (motor). Session-token auth (email/password + Emergent Google OAuth).
 - Storage: Emergent Managed Object Storage for job before/after photos.
 - Payments: 10% platform-fee ledger (recorded). Live Stripe Connect card charging pending user keys.

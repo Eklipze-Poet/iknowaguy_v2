@@ -1,10 +1,9 @@
 import React from "react";
 import { View, Pressable, Text, StyleSheet } from "react-native";
 import { Tabs } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 
 import { colors, fonts, spacing, type, BORDER } from "@/src/theme";
 
@@ -21,7 +20,7 @@ const LABELS: Record<string, string> = {
   profile: "PROFILE",
 };
 
-function TabBar({ state, navigation }: BottomTabBarProps) {
+function TabBar({ state, navigation }: { state: any; navigation: any }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom || spacing.sm }]}>
